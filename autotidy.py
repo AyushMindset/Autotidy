@@ -5,6 +5,7 @@ Commands:
   run [--all] [--dry-run]   sort files (default: only files newer than install)
   undo                      put back the files from the last tidy-up
   summary                   rebuild the summary page and open it
+  refresh                   rebuild the summary and widget without opening anything
   init                      first-time setup (used by install.sh)
 """
 import html
@@ -237,6 +238,12 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:#8b8fa8;ma
 .h a{color:#e7e9f5;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .h a:hover{color:#22d3ee}.h .gone{color:#5d6079}
 .h span{color:#8b8fa8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.h .when{text-align:right;font-size:12px}
+.del{display:none}
+.native .h{grid-template-columns:minmax(0,2fr) 100px minmax(0,1.4fr) 110px 62px}
+.native .del{display:block}
+button.del{font:inherit;font-size:12px;color:#fda4af;background:transparent;border:1px solid #4c1d2a;border-radius:8px;
+ padding:3px 8px;cursor:pointer}button.del:hover{background:#f43f5e;border-color:#f43f5e;color:#fff}
+.h.gone a{color:#5d6079;text-decoration:line-through}.h.gone span{color:#5d6079}
 footer{color:#5d6079;font-size:12px;margin-top:24px}
 @media(max-width:640px){.grid,.two{grid-template-columns:1fr}}
 </style></head><body><main>
@@ -259,8 +266,15 @@ var q=document.getElementById('q'),rows=[].slice.call(document.querySelectorAll(
 q.addEventListener('input',function(){var t=q.value.toLowerCase(),n=0;
 rows.forEach(function(r){var ok=r.getAttribute('data-s').indexOf(t)>-1;r.style.display=ok?'':'none';if(ok)n++;});
 document.getElementById('none').style.display=n?'none':'';});
+var bridge=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.autotidy;
+if(bridge){document.body.className+=' native';
+document.getElementById('hist').addEventListener('click',function(ev){var b=ev.target.closest('button.del');if(!b)return;
+var r=b.closest('.h');bridge.postMessage({id:r.id,path:r.getAttribute('data-path')});});}
+function markGone(id){var r=document.getElementById(id);if(!r)return;r.className+=' gone';
+var b=r.querySelector('button.del');if(b){var sp=document.createElement('span');sp.className='del';b.parentNode.replaceChild(sp,b);}
+var a=r.querySelector('a');if(a){a.removeAttribute('href');a.removeAttribute('title');}}
 </script>
-<footer>Everything runs on this Mac. Nothing is ever deleted. To put the last batch back: python3 ~/.autotidy/autotidy.py undo</footer>
+<footer>Everything runs on this Mac. AutoTidy never deletes anything by itself. To put the last batch back: python3 ~/.autotidy/autotidy.py undo</footer>
 </main></body></html>"""
 
 
@@ -283,21 +297,36 @@ def write_summary(stats, log):
         % (COLORS.get(r["cat"], "#22d3ee"), html.escape(r["name"]), r["when"])
         for r in stats["recent"]) or '<p class="empty">New downloads will show up here.</p>'
     rows = []
-    for e in reversed(log):
+    for index in range(len(log) - 1, -1, -1):
+        e = log[index]
         dst = Path(e["dst"])
         try:
             folder = str(dst.parent.relative_to(HOME))
         except ValueError:
             folder = str(dst.parent)
+        try:
+            present = dst.exists()
+        except OSError:
+            present = True
         name = html.escape(dst.name)
         color = COLORS.get(e["cat"], "#22d3ee")
         when = datetime.fromtimestamp(e["ts"]).strftime("%d %b %Y, %H:%M")
         search = html.escape(("%s %s %s" % (dst.name, e["cat"], folder)).lower(), quote=True)
+        dot = '<span class="dot" style="background:%s"></span>' % color
+        if present:
+            link = '<a href="%s" title="Was: %s">%s%s</a>' % (
+                html.escape(dst.as_uri(), quote=True), html.escape(Path(e["src"]).name, quote=True), dot, name)
+            button = '<button class="del" title="Move to Trash">Delete</button>'
+            cls = "h"
+        else:
+            link = '<a>%s%s</a>' % (dot, name)
+            button = '<span class="del"></span>'
+            cls = "h gone"
         rows.append(
-            '<div class="h" data-s="%s"><a href="%s" title="Was: %s"><span class="dot" style="background:%s"></span>%s</a>'
-            '<span>%s</span><span>%s</span><span class="when">%s</span></div>'
-            % (search, html.escape(dst.as_uri(), quote=True), html.escape(Path(e["src"]).name, quote=True),
-               color, name, e["cat"], html.escape(folder), when))
+            '<div class="%s" id="r%d" data-s="%s" data-path="%s">%s<span>%s</span><span>%s</span>'
+            '<span class="when">%s</span>%s</div>'
+            % (cls, index, search, html.escape(str(dst), quote=True), link, e["cat"],
+               html.escape(folder), when, button))
     history = "".join(rows) or '<p class="empty">Nothing sorted yet.</p>'
     page = (PAGE.replace("__UPDATED__", stats["updated"])
             .replace("__COUNT__", str(len(log))).replace("__HISTORY__", history)
@@ -306,6 +335,11 @@ def write_summary(stats, log):
             .replace("__TOTAL__", str(stats["total"]))
             .replace("__BARS__", bars).replace("__CATS__", cat_html)
             .replace("__RECENT__", recent))
+    # Copy shown inside the AutoTidy window (opened by clicking the widget).
+    tmp = APP / "summary.tmp"
+    tmp.write_text(page, encoding="utf-8")
+    tmp.replace(APP / "summary.html")
+    # Copy on the Desktop, for opening in a browser.
     try:
         SUMMARY.write_text(page, encoding="utf-8")
         return True
@@ -467,6 +501,9 @@ def main(argv):
         cmd_undo()
     elif cmd == "init":
         cmd_init()
+    elif cmd == "refresh":
+        APP.mkdir(exist_ok=True)
+        refresh()
     elif cmd == "summary":
         APP.mkdir(exist_ok=True)
         refresh()

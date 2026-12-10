@@ -1,4 +1,4 @@
-// AutoTidy desktop widget: a card pinned to the wallpaper. Clicking it opens the summary page.
+// AutoTidy desktop widget: a card pinned to the wallpaper. Clicking it opens the summary in a native window.
 // Shows ~/.autotidy/widget.html, reloads it when it changes, and runs the tidy-up every 20 seconds.
 import Cocoa
 import WebKit
@@ -18,11 +18,13 @@ final class WidgetWindow: NSWindow {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     var window: WidgetWindow!
     var webView: WKWebView!
     var lastStamp: Date = Date.distantPast
     var tidy: Process? = nil
+    var summaryWindow: NSWindow? = nil
+    var summaryView: WKWebView? = nil
     let folder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".autotidy")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -40,6 +42,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         webView = WKWebView(frame: rect, configuration: WKWebViewConfiguration())
         webView.setValue(false, forKey: "drawsBackground")
         window.contentView = webView
+
+        // Cmd+W closes the summary window (the menu itself is never shown for this kind of app).
+        let mainMenu = NSMenu()
+        let menuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        menuItem.submenu = windowMenu
+        mainMenu.addItem(menuItem)
+        NSApp.mainMenu = mainMenu
 
         place()
         window.orderFront(nil)
@@ -85,9 +96,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // Shows the summary in this app's own window instead of the browser.
     func openSummary() {
-        let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-        NSWorkspace.shared.open(desktop.appendingPathComponent("AutoTidy Summary.html"))
+        let size = NSRect(x: 0, y: 0, width: 980, height: 760)
+        if summaryWindow == nil {
+            let win = NSWindow(contentRect: size,
+                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                               backing: .buffered, defer: false)
+            win.title = "AutoTidy"
+            win.isReleasedWhenClosed = false
+            win.backgroundColor = NSColor(calibratedRed: 0.027, green: 0.027, blue: 0.051, alpha: 1.0)
+            win.minSize = NSSize(width: 560, height: 420)
+            let config = WKWebViewConfiguration()
+            config.userContentController.add(self, name: "autotidy")
+            let view = WKWebView(frame: size, configuration: config)
+            view.navigationDelegate = self
+            view.setValue(false, forKey: "drawsBackground")
+            win.contentView = view
+            win.center()
+            summaryWindow = win
+            summaryView = view
+        }
+        refreshSummary()
+        let file = folder.appendingPathComponent("summary.html")
+        summaryView?.loadFileURL(file, allowingReadAccessTo: folder)
+        NSApp.activate(ignoringOtherApps: true)
+        summaryWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    // Rebuilds summary.html so files removed since the last tidy-up show as removed.
+    func refreshSummary() {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = [folder.appendingPathComponent("autotidy.py").path, "refresh"]
+        do {
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            NSLog("AutoTidy: could not refresh the summary: \(error)")
+        }
+    }
+
+    // The Delete button in the summary: asks first, then moves the file to the Trash (recoverable).
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any],
+              let rowId = body["id"] as? String,
+              let path = body["path"] as? String else { return }
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        // Only files AutoTidy sorted, which all live under Downloads or Desktop.
+        guard url.path.hasPrefix(home + "/Downloads/") || url.path.hasPrefix(home + "/Desktop/") else { return }
+
+        let alert = NSAlert()
+        alert.messageText = "Move \"\(url.lastPathComponent)\" to the Trash?"
+        alert.informativeText = "You can put it back from the Trash."
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == NSApplication.ModalResponse.alertFirstButtonReturn else { return }
+
+        do {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            let safeId = String(rowId.filter { $0.isLetter || $0.isNumber })
+            summaryView?.evaluateJavaScript("markGone('" + safeId + "')", completionHandler: nil)
+        } catch {
+            let failure = NSAlert()
+            failure.messageText = "Could not move the file to the Trash"
+            failure.informativeText = error.localizedDescription
+            failure.runModal()
+        }
+    }
+
+    // A click on a file name in the summary opens that file in its normal Mac app.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+        } else {
+            decisionHandler(.allow)
+        }
     }
 
     @objc func check() {

@@ -12,11 +12,11 @@ A small, free, fully local automation for macOS that keeps **Downloads** and the
 
 - **Downloads:** new loose files are sorted into `Documents`, `Images`, `Videos`, `Audio`, `Archives`, `Installers` or `Code`, inside a month folder such as `Documents/2026-12`.
 - **Desktop:** new screenshots are renamed like `Screenshot 2026-12-10 17.13.43.png` and moved to `Desktop/Screenshots/2026-12`.
-- **Widget:** a card pinned to the wallpaper with a live clock, files cleaned this week, a 7-day chart and the latest files. Clicking it opens the summary page.
-- **Summary page:** `Desktop/AutoTidy Summary.html`, with stats and a searchable history of every file it has moved.
+- **Widget:** a card pinned to the wallpaper with a live clock, files cleaned this week, a 7-day chart and the latest files. Clicking it opens the summary in its own Mac window.
+- **Summary window:** stats and a searchable history of every file it has moved. Clicking a file name opens the file, and a Delete button moves it to the Trash after asking. A copy is also saved as `Desktop/AutoTidy Summary.html`.
 - **Notifications:** one when files are sorted, and a weekly total.
 
-Folders, unknown file types and unfinished downloads are never touched. Nothing is ever deleted, and every move is logged so it can be undone.
+Folders, unknown file types and unfinished downloads are never touched. AutoTidy never deletes anything on its own, and every move is logged so it can be undone.
 
 ## Requirements
 
