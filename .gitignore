@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.DS_Store
+# local troubleshooting leftovers
+build-log.txt
+diagnose.txt
+fix.txt
+diagnose.sh
+fix.sh
+README.txt
+autotidy-widget.jsx
