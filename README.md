@@ -2,9 +2,13 @@
 
 A small, free, fully local automation for macOS that keeps **Downloads** and the **Desktop** tidy, with a desktop widget and a summary page.
 
-| Desktop widget | Summary page |
+| Desktop widget | Overview |
 | --- | --- |
 | <img src="docs/widget.png" width="260"> | <img src="docs/summary.png" width="520"> |
+
+| Files | Clean up |
+| --- | --- |
+| <img src="docs/files.png" width="400"> | <img src="docs/cleanup.png" width="400"> |
 
 *(Screenshots use sample data.)*
 
