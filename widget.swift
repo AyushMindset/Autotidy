@@ -117,52 +117,109 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             summaryWindow = win
             summaryView = view
         }
-        refreshSummary()
-        let file = folder.appendingPathComponent("summary.html")
-        summaryView?.loadFileURL(file, allowingReadAccessTo: folder)
+        reloadSummary()
         NSApp.activate(ignoringOtherApps: true)
         summaryWindow?.makeKeyAndOrderFront(nil)
     }
 
-    // Rebuilds summary.html so files removed since the last tidy-up show as removed.
-    func refreshSummary() {
+    // Runs autotidy.py with the given arguments and waits for it to finish.
+    func runScript(_ arguments: [String]) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = [folder.appendingPathComponent("autotidy.py").path, "refresh"]
+        process.arguments = [folder.appendingPathComponent("autotidy.py").path] + arguments
         do {
             try process.run()
             process.waitUntilExit()
         } catch {
-            NSLog("AutoTidy: could not refresh the summary: \(error)")
+            NSLog("AutoTidy: could not run \(arguments): \(error)")
         }
     }
 
-    // The Delete button in the summary: asks first, then moves the file to the Trash (recoverable).
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any],
-              let rowId = body["id"] as? String,
-              let path = body["path"] as? String else { return }
+    // Rebuilds summary.html so it shows what is on disk right now.
+    func refreshSummary() {
+        runScript(["refresh"])
+    }
+
+    func reloadSummary() {
+        refreshSummary()
+        summaryView?.loadFileURL(folder.appendingPathComponent("summary.html"), allowingReadAccessTo: folder)
+    }
+
+    // Only files AutoTidy sorted, which all live under Downloads or Desktop.
+    func safeURL(_ value: Any?) -> URL? {
+        guard let path = value as? String else { return nil }
         let url = URL(fileURLWithPath: path).standardizedFileURL
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        // Only files AutoTidy sorted, which all live under Downloads or Desktop.
-        guard url.path.hasPrefix(home + "/Downloads/") || url.path.hasPrefix(home + "/Desktop/") else { return }
+        if url.path.hasPrefix(home + "/Downloads/") || url.path.hasPrefix(home + "/Desktop/") {
+            return url
+        }
+        return nil
+    }
 
+    func confirm(_ question: String, detail: String, button: String) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Move \"\(url.lastPathComponent)\" to the Trash?"
-        alert.informativeText = "You can put it back from the Trash."
-        alert.addButton(withTitle: "Move to Trash")
+        alert.messageText = question
+        alert.informativeText = detail
+        alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == NSApplication.ModalResponse.alertFirstButtonReturn else { return }
+        return alert.runModal() == NSApplication.ModalResponse.alertFirstButtonReturn
+    }
 
-        do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-            let safeId = String(rowId.filter { $0.isLetter || $0.isNumber })
-            summaryView?.evaluateJavaScript("markGone('" + safeId + "')", completionHandler: nil)
-        } catch {
-            let failure = NSAlert()
-            failure.messageText = "Could not move the file to the Trash"
-            failure.informativeText = error.localizedDescription
-            failure.runModal()
+    func warn(_ title: String, detail: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
+    }
+
+    // Buttons and clicks in the summary page arrive here.
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any],
+              let action = body["action"] as? String else { return }
+
+        if action == "open" {
+            // A click on a file name: open it in its normal Mac app.
+            guard let url = safeURL(body["path"]) else { return }
+            if !NSWorkspace.shared.open(url) {
+                warn("Could not open the file", detail: "It may have been moved or deleted.")
+            }
+        } else if action == "reveal" {
+            guard let url = safeURL(body["path"]) else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else if action == "folder" {
+            let downloads = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+            NSWorkspace.shared.open(downloads)
+        } else if action == "trash" {
+            // Delete buttons: always ask first, and use the Trash so it can be undone.
+            let paths = (body["paths"] as? [Any]) ?? []
+            let urls = paths.compactMap { safeURL($0) }
+            if urls.isEmpty { return }
+            let question = urls.count == 1
+                ? "Move \"\(urls[0].lastPathComponent)\" to the Trash?"
+                : "Move \(urls.count) files to the Trash?"
+            if !confirm(question, detail: "You can put them back from the Trash.", button: "Move to Trash") { return }
+            var failed = 0
+            for url in urls {
+                do {
+                    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                } catch {
+                    failed += 1
+                }
+            }
+            if failed > 0 {
+                warn("\(failed) file(s) could not be moved to the Trash", detail: "They may be open in another app or already gone.")
+            }
+            reloadSummary()
+        } else if action == "command" {
+            let commands: [String: [String]] = [
+                "tidy": ["run", "--once"], "undo": ["undo"], "pause": ["pause"], "resume": ["resume"],
+            ]
+            guard let name = body["command"] as? String, let arguments = commands[name] else { return }
+            if let question = body["confirm"] as? String, !question.isEmpty {
+                if !confirm(question, detail: "", button: "Continue") { return }
+            }
+            runScript(arguments)
+            reloadSummary()
         }
     }
 

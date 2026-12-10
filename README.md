@@ -13,7 +13,12 @@ A small, free, fully local automation for macOS that keeps **Downloads** and the
 - **Downloads:** new loose files are sorted into `Documents`, `Images`, `Videos`, `Audio`, `Archives`, `Installers` or `Code`, inside a month folder such as `Documents/2026-12`.
 - **Desktop:** new screenshots are renamed like `Screenshot 2026-12-10 17.13.43.png` and moved to `Desktop/Screenshots/2026-12`.
 - **Widget:** a card pinned to the wallpaper with a live clock, files cleaned this week, a 7-day chart and the latest files. Clicking it opens the summary in its own Mac window.
-- **Summary window:** stats and a searchable history of every file it has moved. Clicking a file name opens the file, and a Delete button moves it to the Trash after asking. A copy is also saved as `Desktop/AutoTidy Summary.html`.
+- **AutoTidy window** (opens when you click the widget), with three tabs:
+  - **Overview:** weekly and all-time totals, a 7-day chart, and space used per file type.
+  - **Files:** every sorted file, with search, type filters and sorting. Click a name to open it, **Show** to reveal it in Finder, **Delete** to move it to the Trash. Tick several files to trash them together.
+  - **Clean up:** suggestions for what you may no longer need: exact duplicates, old installers, large files, old archives and old screenshots, with the space each group would free.
+- **Buttons:** Tidy now, Undo last tidy-up, Open Downloads, and Pause or Resume auto-tidy.
+- A browser copy is also saved as `Desktop/AutoTidy Summary.html` (view only).
 - **Notifications:** one when files are sorted, and a weekly total.
 
 Folders, unknown file types and unfinished downloads are never touched. AutoTidy never deletes anything on its own, and every move is logged so it can be undone.
@@ -59,7 +64,7 @@ bash uninstall.sh
 | File | Role |
 | --- | --- |
 | `autotidy.py` | Sorting, renaming, undo, stats, and the HTML for the widget and summary. Standard library only. |
-| `widget.swift` | A tiny AppKit app: a borderless window at desktop level showing `~/.autotidy/widget.html`. It also runs `autotidy.py` every 20 seconds, so macOS file permissions are requested in the app's name. |
+| `widget.swift` | A small AppKit app: the desktop card, the AutoTidy window, and the bridge that carries button clicks (open, show, trash, tidy, undo, pause) from the page to macOS. It also runs `autotidy.py` every 20 seconds, so macOS file permissions are requested in the app's name. |
 | `install.sh` / `uninstall.sh` | Build the widget with `swiftc` and add or remove its LaunchAgent. |
 
 To change the categories or file types, edit `CATEGORIES` at the top of `autotidy.py` and run `bash install.sh` again.
