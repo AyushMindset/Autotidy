@@ -233,13 +233,13 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:#8b8fa8;ma
 #q{width:100%;padding:10px 14px;border-radius:10px;border:1px solid #23243a;background:#0b0b13;color:#e7e9f5;
  font:inherit;outline:none;margin-bottom:10px}#q:focus{border-color:#22d3ee;box-shadow:0 0 12px #22d3ee44}
 .hist{max-height:520px;overflow:auto}
-.h{display:grid;grid-template-columns:minmax(0,2fr) 100px minmax(0,1.4fr) 110px;gap:12px;align-items:center;
+.h{display:grid;grid-template-columns:minmax(0,2fr) 92px minmax(0,1.2fr) 136px;gap:12px;align-items:center;
  padding:7px 0;border-bottom:1px solid #1a1b2b;font-size:13px}
 .h a{color:#e7e9f5;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .h a:hover{color:#22d3ee}.h .gone{color:#5d6079}
 .h span{color:#8b8fa8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.h .when{text-align:right;font-size:12px}
 .del{display:none}
-.native .h{grid-template-columns:minmax(0,2fr) 100px minmax(0,1.4fr) 110px 62px}
+.native .h{grid-template-columns:minmax(0,2fr) 92px minmax(0,1.2fr) 136px 62px}
 .native .del{display:block}
 button.del{font:inherit;font-size:12px;color:#fda4af;background:transparent;border:1px solid #4c1d2a;border-radius:8px;
  padding:3px 8px;cursor:pointer}button.del:hover{background:#f43f5e;border-color:#f43f5e;color:#fff}
